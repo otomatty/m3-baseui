@@ -55,7 +55,10 @@ jobs:
   # against both engines' playgrounds. Kept separate from the unit job so the
   # browser download doesn't slow the fast lint/typecheck/test loop.
   e2e:
-    runs-on: ubuntu-latest
+    # Playwright is pinned to 1.56.0, which cannot install Chromium on ubuntu-26.04.
+    # The visual regression baselines (e2e/**-snapshots/*-linux.png) were generated on Ubuntu 24.04.
+    # Keep this runner pinned until Playwright is upgraded and the baselines are updated.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
