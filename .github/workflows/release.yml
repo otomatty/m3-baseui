@@ -15,10 +15,23 @@ name: Release
 # only be configured after the first publish). When NPM_TOKEN is set, ~/.npmrc
 # is written in the publish job only; when unset, npm uses OIDC automatically.
 #
-# IMPORTANT: changesets/action is used ONLY for the Version PR here. We do NOT
-# pass its `publish` input: when given a publish command it writes ~/.npmrc with
-# an auth token line, which disables npm's OIDC auto-detection. Publishing runs
-# in the dedicated OIDC job below instead.
+# IMPORTANT: changesets/action (v2) is used ONLY for the Version PR here. We do
+# NOT pass its `publish-script` input: publishing runs in the dedicated OIDC job
+# below (scripts/publish.ts), which keeps `id-token: write` out of the job that
+# runs the version script. The publish job is gated on the action's
+# `has-changesets` output being 'false'.
+#
+# changesets/action v2 notes:
+#   - It requires @changesets/cli v3 and fails fast when the repo declares v2.
+#   - The token comes from the `github-token` input; the GITHUB_TOKEN
+#     environment variable is not read.
+#   - The Version PR commit is pushed through the GitHub API by default
+#     (`push-with-git-cli: false`): it is signed by GitHub, attributed to
+#     github-actions[bot], and needs no git credentials, which fits the
+#     `persist-credentials: false` checkout below. When the release branch
+#     already exists, the action stages the commit on a short-lived
+#     `changesets-ghcommit-temp/changeset-release/main` branch, force-updates
+#     `changeset-release/main`, then deletes the temporary branch.
 #
 # One-time setup required in the repo / npm settings:
 #   - On npmjs.com, configure a Trusted Publisher for EACH @m3-baseui/* package
@@ -46,7 +59,7 @@ jobs:
       contents: write
       pull-requests: write
     outputs:
-      hasChangesets: ${{ steps.changesets.outputs.hasChangesets }}
+      hasChangesets: ${{ steps.changesets.outputs.has-changesets }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,13 +75,27 @@ jobs:
 
       - name: Create Release PR
         id: changesets
-        uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1.9.0
+        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
-          version: bun run version-packages
-          commit: "chore: version packages"
-          title: "chore: version packages"
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          version-script: bun run version-packages
+          commit-message: "chore: version packages"
+          pr-title: "chore: version packages"
+
+      # The publish job only runs when this output is exactly 'false'. If the
+      # action ever stops emitting it (e.g. another output rename), fail here
+      # instead of silently skipping every future publish.
+      - name: Verify has-changesets output
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HAS_CHANGESETS: ${{ steps.changesets.outputs.has-changesets }}
+        run: |
+          case "${HAS_CHANGESETS}" in
+            true|false) echo "has-changesets=${HAS_CHANGESETS}" ;;
+            *)
+              echo "::error::changesets/action did not set has-changesets (got '${HAS_CHANGESETS}')"
+              exit 1
+              ;;
+          esac
 
   publish:
     needs: version
