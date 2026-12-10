@@ -36,12 +36,14 @@ name: Release
 # One-time setup required in the repo / npm settings:
 #   - On npmjs.com, configure a Trusted Publisher for EACH @m3-baseui/* package
 #     (Settings → Trusted Publisher → GitHub Actions):
-#       Organization or user: m3-baseui
+#       Organization or user: otomatty
 #       Repository:           m3-baseui
 #       Workflow filename:    release.yml
 #       Environment:          (leave blank)
 #     A package must already exist on npm before its trusted publisher can be
 #     configured, so the very first publish must be done with a token.
+#     After first publishing any new package, configure its Trusted Publisher
+#     right away; without it, the next release's publish job fails with ENEEDAUTH.
 #   - Settings → Actions → General → Workflow permissions: allow GitHub Actions
 #     to create and approve pull requests (so the Version PR can be opened).
 
